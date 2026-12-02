@@ -1,0 +1,28 @@
+diff --git a/lib/libzutil/os/windows/zutil_device_path_os.c b/lib/libzutil/os/windows/zutil_device_path_os.c
+--- a/lib/libzutil/os/windows/zutil_device_path_os.c
++++ b/lib/libzutil/os/windows/zutil_device_path_os.c
+@@ -137,6 +137,24 @@ zfs_get_underlying_path(const char *dev_name)
+ 	if (dev_name == NULL)
+ 		return (NULL);
+ 
++	/*
++	 * These are synthetic device names, not real filesystem paths:
++	 * "#offset#length#device" (a partition addressed by byte range),
++	 * "/dev/physicaldriveN", "/dev/HarddiskNPartitionM", or an already
++	 * native "\\?\..."/"\\.\..."/"//?/..."/"//./..." path.  realpath()
++	 * (GetFullPathNameW on Windows) would "resolve" any of these as a
++	 * relative path against the current drive - there is no "/dev" on
++	 * Windows - producing a syntactically valid but meaningless path
++	 * such as "C:\dev\physicaldrive4" (issue #52).  Return them as-is.
++	 */
++	if (dev_name[0] == '#' ||
++	    strncasecmp(dev_name, "/dev/", 5) == 0 ||
++	    strncmp(dev_name, "\\\\?\\", 4) == 0 ||
++	    strncmp(dev_name, "\\\\.\\", 4) == 0 ||
++	    strncmp(dev_name, "//?/", 4) == 0 ||
++	    strncmp(dev_name, "//./", 4) == 0)
++		return (strdup(dev_name));
++
+ 	return (realpath(dev_name, NULL));
+ }
+ 

@@ -877,3 +877,47 @@ offset (`IOCTL_DISK_GET_DRIVE_LAYOUT_EX`). A range of free space (a cache
 device on unallocated space, 0038) matches no partition and keeps
 `Partition0`. Only the displayed path changes. The physical path, and with
 it what is opened and recorded, stays the same.
+
+## 0044 — vdev_disk: HarddiskNPartitionM survives renumbering too
+
+GitHub issue #52: a pool kept one mirror on two NVMe partitions added with
+`zpool add` naming the partition directly (`\\?\HarddiskNPartitionM`), not
+with the single-partition-pool form 0031/0038/0042 give an `#offset#length#`
+range on a whole disk. 0031's physpath stabilization only ever matched a
+FileName of literally `\??\PhysicalDriveN`; a `HarddiskNPartitionM` open
+never went through it. `update_vdev_config_dev_strs()`
+(`zutil_import_os.c`) stores that form's path as given, with the comment
+"No physpath offset hack needed" — true for opening it that same session,
+but Windows can renumber the disk underneath it, with or without a reboot,
+whenever another disk is attached or removed. `zpool status` then went on
+showing the vdev's original, now-stale `HarddiskNPartitionM`, which can
+coincide with a different vdev's current, correct number for the same
+digit: reproduced live, a pool showed `physicaldrive4` for two different
+vdev GUIDs after four more disks were added over the pool's lifetime.
+
+`vdev_disk_open()` now also recognizes a FileName of `HarddiskNPartitionM`,
+queries the partition's own byte range (`IOCTL_DISK_GET_PARTITION_INFO_EX`),
+and stores the vdev's physpath as `#offset#length#<interface-link>` — the
+same `#offset#length#` convention 0031 already uses for a range on a whole
+disk, just naming the partition's own range on the disk's interface-link
+path instead of the disk's own. The next open already prefers
+`vdev_physpath` over `vdev_path`; resolving the interface-link path depends
+on the device's hardware identity, not a Windows disk number that can be
+reassigned. An existing pool already on a `HarddiskNPartitionM` path keeps
+opening exactly as before (that is `vdev_path`, untouched by this patch)
+and gets the corrected, renumbering-proof physpath the next time that vdev
+opens; this only changes what gets recorded going forward, not what is
+read.
+
+## 0045 — libzutil: no realpath() on a synthetic device path
+
+`zpool status -L` (and `-P` with it) prints `zfs_get_underlying_path()`'s
+result. On Windows that called the generic `realpath()`, a thin wrapper
+over `GetFullPathNameW`, on strings like `/dev/physicaldrive4` that are
+synthetic device names, not filesystem paths — there is no `/dev` on
+Windows. `GetFullPathNameW` resolved it as a relative path against the
+current drive, producing `C:\dev\physicaldrive4` (issue #52): syntactically
+a path, but not one that names anything. `zfs_get_underlying_path()` now
+recognizes the synthetic forms (`#offset#length#device`, `/dev/...`, and an
+already-native `\\?\...`/`\\.\...`/`//?/...`/`//./...` path) and returns
+them unchanged instead of routing them through `realpath()`.
