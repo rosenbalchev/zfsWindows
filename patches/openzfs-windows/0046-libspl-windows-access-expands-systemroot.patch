@@ -1,0 +1,30 @@
+diff --git a/lib/libspl/os/windows/posix.c b/lib/libspl/os/windows/posix.c
+--- a/lib/libspl/os/windows/posix.c
++++ b/lib/libspl/os/windows/posix.c
+@@ -2768,9 +2768,25 @@ execlp(const char *file, const char *arg0, ...)
+ int
+ wosix_access(const char *name, int mode)
+ {
+-	DWORD dwAttrib = GetFileAttributes(name);
++	char expanded[MAXPATHLEN];
++	DWORD dwAttrib;
+ 	boolean_t isFile;
+ 
++	/*
++	 * Expand "\SystemRoot\" as open() does.  ZPOOL_CACHE is
++	 * "\SystemRoot\System32\drivers\zpool.cache"; GetFileAttributes()
++	 * would take it as relative to the current drive's root and report
++	 * a cache file that open() reads without trouble as missing.
++	 */
++	if (strncmp(name, "\\SystemRoot\\", 12) == 0 &&
++	    getenv("SystemRoot") != NULL) {
++		snprintf(expanded, sizeof (expanded), "%s\\%s",
++		    getenv("SystemRoot"), &name[12]);
++		name = expanded;
++	}
++
++	dwAttrib = GetFileAttributes(name);
++
+ 	isFile = (dwAttrib != INVALID_FILE_ATTRIBUTES &&
+ 	    !(dwAttrib & FILE_ATTRIBUTE_DIRECTORY));
+ 

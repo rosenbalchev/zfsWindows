@@ -921,3 +921,32 @@ a path, but not one that names anything. `zfs_get_underlying_path()` now
 recognizes the synthetic forms (`#offset#length#device`, `/dev/...`, and an
 already-native `\\?\...`/`\\.\...`/`//?/...`/`//./...` path) and returns
 them unchanged instead of routing them through `realpath()`.
+
+## 0046 — libspl: access() expands `\SystemRoot\` as open() does
+
+`zdb -C <pool>` on an imported pool failed with "can't open '<pool>': File
+exists" (GitHub issue #54). With the pool's `cachefile` at its default
+(`-`), zdb checks `access(ZPOOL_CACHE)` and, if the file is missing,
+imports the pool from its disks (`force_import`) instead of opening it from
+the cache file. On Windows `ZPOOL_CACHE` is
+`\SystemRoot\System32\drivers\zpool.cache`. `wosix_access()` handed that
+string to `GetFileAttributes()`, which reads it as relative to the current
+drive's root (`C:\SystemRoot\...`), so the check always failed. But
+`kernel_init()` had already loaded the same cache file through `open()`,
+which does expand `\SystemRoot\`. So the pool name already existed when
+`spa_import()` ran, and it returned `EEXIST`. Without elevation, the same
+wrong branch showed up as "failed to find config for pool".
+
+`wosix_access()` now expands a leading `\SystemRoot\` the same way
+`open()` does, so zdb opens the pool from the cache file, as it does on
+other platforms.
+
+## 0047 — zdb: the four labels of `zdb -l` off the stack
+
+`zdb -l <device>` printed nothing and exited with `0xC00000FD`
+(`STATUS_STACK_OVERFLOW`) on Windows (GitHub issue #54). `dump_label()`
+declared `zdb_label_t labels[VDEV_LABELS]` on the stack. Each holds a
+256 KiB `vdev_label_t`, so the four of them fill the main thread's entire
+1 MiB default stack on Windows (Linux gives 8 MiB). The stack probe on
+function entry overflowed before anything was printed, with or without
+elevation. The array now comes from `umem_zalloc()` and is freed on return.
