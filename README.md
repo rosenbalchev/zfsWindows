@@ -208,6 +208,47 @@ once hung, and once stopped Windows with bugcheck 0x0A in PnP device
 removal (`nt!IopInsertRemoveDevice`). Pools in files did not do this.
 Export the pool instead; deleting the partition afterwards removes it.
 
+## A pool with multiple mirrored vdevs
+
+Add mirrored vdevs to grow a pool's capacity and redundancy incrementally.
+Each `mirror-N` is independent: losing every disk in one mirror does not
+affect the others, but losing a whole mirror still loses the pool (there is
+no redundancy across vdevs, only within each one).
+
+**Example: create a pool with one mirror, then add two more**
+(elevated PowerShell; `Get-Disk` shows the current disk numbers — check it
+again before each step, since Windows can renumber disks when others are
+added):
+
+```powershell
+Get-Disk | Select-Object Number, FriendlyName, Size   # identify the disks to use
+
+zpool create -o ashift=12 -O compression=lz4 rbdevpool mirror '\\?\PhysicalDrive0' '\\?\PhysicalDrive1'
+zpool status -P rbdevpool                              # one mirror-0
+
+# ...later, after plugging in two more disks and re-checking Get-Disk...
+zpool add rbdevpool mirror '\\?\PhysicalDrive2' '\\?\PhysicalDrive3'
+
+# ...and a third pair...
+zpool add rbdevpool mirror '\\?\PhysicalDrive4' '\\?\PhysicalDrive5'
+
+zpool status -P rbdevpool                              # mirror-0, mirror-1, mirror-2
+zpool list -v rbdevpool
+```
+
+**Known issue (kernel edition, #52):** Windows can renumber `PhysicalDriveN`
+for disks already in a pool when other disks are added or removed, even
+while the pool stays imported. The kernel driver does not notice this while
+running, so `zpool status`/`zpool list` can go on showing an old, now-wrong
+`physicaldriveN` for a vdev created before the renumbering — and that stale
+number can coincide with a different vdev's *current, correct* number, so
+the same `physicaldriveN` appears to be used twice. The pool keeps working
+(the already-open device handle is unaffected), but don't use the `zpool
+status` path to pick which physical disk to pull for a replacement until
+this is fixed; check the on-disk GUID (`zpool status -g`) instead, or export
+and reimport the pool, which forces a rescan that corrects the displayed
+paths.
+
 ## User mode or kernel mode? Feature matrix
 
 Both editions run the same OpenZFS engine, write the same on-disk format,

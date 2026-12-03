@@ -1,0 +1,121 @@
+diff --git a/module/os/windows/zfs/vdev_disk.c b/module/os/windows/zfs/vdev_disk.c
+--- a/module/os/windows/zfs/vdev_disk.c
++++ b/module/os/windows/zfs/vdev_disk.c
+@@ -175,6 +175,20 @@ zfs_win_interface_link_from_devobj(_In_ PDEVICE_OBJECT devobj,
+ 	return (STATUS_NOT_FOUND);
+ }
+ 
++/*
++ * Case-insensitive prefix match.  Kernel code has no strncasecmp(); toupper()
++ * is already used in this file for the "PHYSICALDRIVE" check below.
++ */
++static boolean_t
++vdev_disk_name_starts_with(const char *name, const char *prefix)
++{
++	for (; *prefix != '\0'; prefix++, name++) {
++		if (toupper(*name) != toupper(*prefix))
++			return (B_FALSE);
++	}
++	return (B_TRUE);
++}
++
+ /*
+  * We want to be loud in DEBUG kernels when DKIOCGMEDIAINFOEXT fails, or when
+  * even a fallback to DKIOCGMEDIAINFO fails.
+@@ -567,29 +581,58 @@ skip_open:
+ 	dprintf("%s: nonrot %d, trim %d, securetrim %d\n", __func__,
+ 	    vd->vdev_nonrot, vd->vdev_has_trim, vd->vdev_has_securetrim);
+ 
+-	// Now check if the FileName is PHYSICALDRIVEx, then fix it
+-	if (FileName != NULL &&
+-	    FileName[0] == '\\' &&
+-	    FileName[1] == '?' &&
+-	    FileName[2] == '?' &&
+-	    FileName[3] == '\\' &&
+-	    toupper(FileName[4]) == 'P' &&
+-	    toupper(FileName[5]) == 'H' &&
+-	    toupper(FileName[6]) == 'Y' &&
+-	    toupper(FileName[7]) == 'S' &&
+-	    toupper(FileName[8]) == 'I' &&
+-	    toupper(FileName[9]) == 'C' &&
+-	    toupper(FileName[10]) == 'A' &&
+-	    toupper(FileName[11]) == 'L' &&
+-	    toupper(FileName[12]) == 'D' &&
+-	    toupper(FileName[13]) == 'R' &&
+-	    toupper(FileName[14]) == 'I' &&
+-	    toupper(FileName[15]) == 'V' &&
+-	    toupper(FileName[16]) == 'E' &&
++	/*
++	 * Now check if the FileName is PHYSICALDRIVEx or HarddiskXPartitionY,
++	 * then fix vdev_physpath to the device's stable interface-link path
++	 * (vdev_path priority on open, above, is vdev_physpath first).  Both
++	 * "PhysicalDriveN" and "HarddiskNPartitionM" address a device by a
++	 * Windows disk number that is not persistent: Windows can renumber a
++	 * disk when another is attached or removed, even while this pool
++	 * stays imported, which otherwise leaves vdev_path stuck pointing at
++	 * whatever disk now happens to hold that number (issue #52).  The
++	 * interface-link path is keyed off the device's hardware instance
++	 * instead of its disk number, so it keeps resolving to the same
++	 * device across a renumbering.  This was already done for whole-disk
++	 * PhysicalDriveN vdevs; HarddiskNPartitionM (a partition, used when
++	 * the pool is not on the whole disk) needs its own byte range added,
++	 * the same way an offset-encoded whole-disk vdev already carries one.
++	 */
++	boolean_t is_physicaldrive = FileName != NULL &&
++	    FileName[0] == '\\' && FileName[1] == '?' &&
++	    FileName[2] == '?' && FileName[3] == '\\' &&
++	    vdev_disk_name_starts_with(&FileName[4], "PHYSICALDRIVE");
++	boolean_t is_harddisk = FileName != NULL &&
++	    FileName[0] == '\\' && FileName[1] == '?' &&
++	    FileName[2] == '?' && FileName[3] == '\\' &&
++	    vdev_disk_name_starts_with(&FileName[4], "HARDDISK");
++
++	if ((is_physicaldrive || is_harddisk) &&
+ 	    spa_mode(spa) != SPA_MODE_READ) {
+ 		char *iface = NULL;
+ 		if (NT_SUCCESS(zfs_win_interface_link_from_devobj(DeviceObject,
+ 		    &iface))) {
++			uint64_t part_offset = dvd->vdev_win_offset;
++			uint64_t part_length = dvd->vdev_win_length;
++
++			/*
++			 * A HarddiskNPartitionM open carries no #offset#length#
++			 * encoding of its own (Windows positions I/O relative
++			 * to the partition itself); query the partition's own
++			 * byte range so the stabilized physpath can still
++			 * address it directly off the disk's interface link.
++			 */
++			if (is_harddisk &&
++			    part_offset == 0 && part_length == 0) {
++				PARTITION_INFORMATION_EX pix = {0};
++				if (kernel_ioctl(DeviceObject, FileObject,
++				    IOCTL_DISK_GET_PARTITION_INFO_EX,
++				    NULL, 0, &pix, sizeof (pix)) == 0) {
++					part_offset =
++					    pix.StartingOffset.QuadPart;
++					part_length =
++					    pix.PartitionLength.QuadPart;
++				}
++			}
+ 
+ 			// vdev_physpath is NULL the first time a freshly
+ 			// created (not yet imported/reopened) vdev is
+@@ -597,15 +640,14 @@ skip_open:
+ 			if (vd->vdev_physpath != NULL)
+ 				spa_strfree(vd->vdev_physpath);
+ 
+-			if (dvd->vdev_win_offset || dvd->vdev_win_length)
++			if (part_offset || part_length)
+ 				vd->vdev_physpath =
+ 				    kmem_asprintf("#%llu#%llu#%s",
+-				    dvd->vdev_win_offset, dvd->vdev_win_length,
+-				    iface);
++				    part_offset, part_length, iface);
+ 			else
+ 				vd->vdev_physpath = spa_strdup(iface);
+ 
+-			dprintf("converted physicaldrive '%s' to '%s'\n",
++			dprintf("converted '%s' to '%s'\n",
+ 			    FileName, vd->vdev_physpath);
+ 			spa_async_request(vd->vdev_spa,
+ 			    SPA_ASYNC_CONFIG_UPDATE);
