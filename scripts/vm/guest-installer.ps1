@@ -3,7 +3,7 @@
 # object.  Driven by scripts\vm\Test-InstallerInVm.ps1.
 param(
     [Parameter(Mandatory)]
-    [ValidateSet("state", "msi", "cli", "gui", "powershell", "standard-user", "filesystem", "datafeatures", "memory", "wholedisk", "rebootprep", "rebootcheck", "kbootprep", "kbootcheck", "crosscheck", "tree", "treeverify", "samples", "import", "export", "hash")]
+    [ValidateSet("state", "msi", "cli", "gui", "powershell", "standard-user", "filesystem", "datafeatures", "memory", "wholedisk", "rebootprep", "rebootcheck", "kbootprep", "kbootcheck", "crosscheck", "tree", "treeverify", "samples", "import", "export", "hash", "payload")]
     [string]$Stage,
     [string]$Msi = "",
     [ValidateSet("install", "repair", "uninstall")]
@@ -1508,5 +1508,53 @@ Start-Sleep -Seconds 600
     "export" { (Zfswin @('pool', 'export', $pool)) | ConvertTo-Json -Depth 4 -Compress }
     "hash" {
         [ordered]@{ images = @(Get-ChildItem $images -Filter *.img | Sort-Object Name | ForEach-Object { [ordered]@{ name = $_.Name; sha256 = (Get-FileHash $_.FullName).Hash } }) } | ConvertTo-Json -Depth 4 -Compress
+    }
+
+    # Every file -Msi installs is that package's copy, and the driver in
+    # System32\drivers (the one that runs after a restart) is the package's
+    # OpenZFS.sys (issue #60: upgrades kept the first install's driver and
+    # tools).  The package is unpacked with an administrative install
+    # (msiexec /a), which only extracts its files.
+    "payload" {
+        if (-not $Msi -or -not (Test-Path -LiteralPath $Msi)) { throw "payload stage: package '$Msi' not found" }
+        $extract = "$work\payload-" + [IO.Path]::GetFileNameWithoutExtension($Msi)
+        Remove-Item -Recurse -Force -LiteralPath $extract -ErrorAction SilentlyContinue
+        $p = Start-Process msiexec.exe -ArgumentList '/a', "`"$Msi`"", '/qn', "TARGETDIR=`"$extract`"", '/l*v', "`"$extract.log`"" -Wait -PassThru
+        function Version([string]$path) { $i = [Diagnostics.FileVersionInfo]::GetVersionInfo($path); "$($i.FileMajorPart).$($i.FileMinorPart).$($i.FileBuildPart).$($i.FilePrivatePart)" }
+        $compared = 0
+        $missing = [Collections.Generic.List[string]]::new()
+        $different = [Collections.Generic.List[string]]::new()
+        # The install folder and the PowerShell module, each against its image.
+        $roots = @(
+            @{ image = @(Get-ChildItem $extract -Recurse -Directory -Filter $product -ErrorAction SilentlyContinue | Select-Object -First 1); target = $installDir }
+            @{ image = @(Get-ChildItem $extract -Recurse -Directory -Filter ZfsWin -ErrorAction SilentlyContinue | Where-Object { $_.Parent.Name -eq 'Modules' } | Select-Object -First 1); target = "$env:ProgramFiles\WindowsPowerShell\Modules\ZfsWin" }
+        )
+        foreach ($root in $roots) {
+            if (-not $root.image) { $missing.Add("(no $($root.target) in the package image)"); continue }
+            $base = $root.image[0].FullName
+            foreach ($f in Get-ChildItem $base -Recurse -File) {
+                $relative = $f.FullName.Substring($base.Length + 1)
+                $installed = Join-Path $root.target $relative
+                $compared++
+                if (-not (Test-Path -LiteralPath $installed)) { $missing.Add($relative); continue }
+                if ((Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath $f.FullName).Hash) {
+                    $different.Add($(if ($f.Extension -in '.exe', '.dll', '.sys') { "$relative (installed $(Version $installed), package $(Version $f.FullName))" } else { $relative }))
+                }
+            }
+        }
+        $drivers = [ordered]@{}
+        foreach ($name in "OpenZFS", "OpenZVOL") {
+            $system = "$env:SystemRoot\System32\drivers\$name.sys"
+            $package = if ($roots[0].image) { Join-Path $roots[0].image[0].FullName "driver\$name.sys" } else { "" }
+            $drivers[$name] = [ordered]@{
+                state = (Get-CimInstance Win32_SystemDriver -Filter "Name='$name'" -ErrorAction SilentlyContinue).State
+                version = $(if (Test-Path $system) { Version $system })
+                matchesPackage = [bool]($package -and (Test-Path $system) -and (Test-Path $package) -and (Get-FileHash $system).Hash -eq (Get-FileHash $package).Hash)
+            }
+        }
+        [ordered]@{
+            msi = $Msi; extractExit = $p.ExitCode; compared = $compared
+            missing = @($missing); different = @($different); drivers = $drivers
+        } | ConvertTo-Json -Depth 5 -Compress
     }
 }

@@ -950,3 +950,22 @@ declared `zdb_label_t labels[VDEV_LABELS]` on the stack. Each holds a
 1 MiB default stack on Windows (Linux gives 8 MiB). The stack probe on
 function entry overflowed before anything was printed, with or without
 elevation. The array now comes from `umem_zalloc()` and is freed on return.
+
+## 0048 — Windows: version resources carry the build's version
+
+Every upstream binary we ship (`OpenZFS.sys`, `zpool.exe`, `zfs.exe`,
+`zdb.exe`, `kstat.exe`, `zfsinstaller.exe`) had the version resource
+1.0.0.1, and `OpenZVOL.sys` had none (GitHub issue #60). Windows Installer
+replaces an installed versioned file only with a higher version, so every
+MSI upgrade kept the first install's driver and tools.
+
+The `resource.rc` files now take `FILEVERSION`/`PRODUCTVERSION` and their
+strings from two macros in `zfswin_version.h`, which the top-level
+`CMakeLists.txt` puts on the resource compiler's include path from the
+build tree (`<build>/zfswin-version`). `scripts/build-driver.ps1` writes it
+with the product version (`1.0.<build>.0`) before the build, and only when
+it changes, so a new version recompiles the `.rc` files and relinks; the
+catalogs are generated after the link as before, so they cover the stamped
+files. A tree configured without it gets 0.0.0.0. `OpenZVOL.sys` gets a
+version resource of its own. The translation was LANGID 0x4009 (English,
+India), which ICE03 rejects; it is now 0x0409 (English, United States).

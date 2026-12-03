@@ -74,6 +74,19 @@ if (-not $cert) {
 }
 New-Item -ItemType Directory -Force -Path (Join-Path $openZfs "out\build") | Out-Null
 
+# The version resources of the driver, zvol and tools (patch 0048, issue
+# #60): <prefix>.<build number>.0, as our own binaries.  Rewritten only
+# when it changes, so an unchanged version recompiles nothing.
+. (Join-Path $PSScriptRoot "file-versions.ps1")
+$version = Get-ZfsWinBuildVersion
+$v = [version]"$version.0"
+$versionHeader = Join-Path $build "zfswin-version\zfswin_version.h"
+$versionText = "#define ZFSWIN_VERSION_BINARY {0},{1},{2},{3}`r`n#define ZFSWIN_VERSION_STRING `"{4}`"`r`n" -f $v.Major, $v.Minor, $v.Build, $v.Revision, $v
+if (-not (Test-Path $versionHeader) -or [IO.File]::ReadAllText($versionHeader) -ne $versionText) {
+    New-Item -ItemType Directory -Force -Path (Split-Path -Parent $versionHeader) | Out-Null
+    [IO.File]::WriteAllText($versionHeader, $versionText)
+}
+
 $configure = '"{0}" -S "{1}" -B "{2}" -G Ninja -Wno-dev -DCMAKE_MAKE_PROGRAM="{3}" -DCMAKE_BUILD_TYPE={4} {5} -DCMAKE_PROJECT_INCLUDE="{6}"' -f $cmake, $openZfs, $build, $ninja, $Configuration, $cmakeArch, $quiet
 # zfs_gitrev.h (git describe of the submodule) is written at configure
 # time too.
@@ -112,6 +125,7 @@ foreach ($file in $files) {
     if (-not (Test-Path $file)) { throw "Build output missing: $file" }
     Copy-Item $file $package
 }
+Assert-ZfsWinFileVersion $package $version "Check patches/openzfs-windows/0048 and $versionHeader."
 Get-ChildItem $driver, $zvol, "$build\cmd" -Recurse -Filter *.pdb |
     Where-Object { $_.BaseName -in @('OpenZFS', 'OpenZVOL', 'zfsinstaller', 'kstat', 'zpool', 'zfs', 'zdb') } |
     Copy-Item -Destination (Join-Path $package "symbols")

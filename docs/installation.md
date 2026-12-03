@@ -290,6 +290,16 @@ a disk, mounting it at a drive letter or folder, and having it mount at boot.
   Nothing was changed.
 - **A failed upgrade:** the old version is restored. Restart if the log asks
   you to, then import your pools again.
+- **The driver and `zpool`/`zfs`/`zdb` stayed at the first version you
+  installed (upgrades up to 1.0.112, issue #60):** those builds stamped the
+  driver and the OpenZFS tools with version 1.0.0.1, so Windows Installer
+  kept the installed copies on every upgrade, while *Apps* showed the new
+  version. `(Get-Item "$env:ProgramFiles\OpenZFS for Windows\driver\OpenZFS.sys").VersionInfo.FileVersion`
+  prints `1.0.0.1` for such a copy. Every binary now carries the package
+  version, so upgrading to a later version replaces them. To rewrite every
+  file of the version you have, run the repair command above
+  (`REINSTALLMODE=amus` copies all files whatever their version), then
+  restart.
 - **The driver does not start after an update:** boot into Safe Mode, and run
   `sc config OpenZFS start= disabled`. Restart, then repair or uninstall.
 

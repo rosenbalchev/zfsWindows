@@ -1,0 +1,422 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index a5a6957de..fddf54e23 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -5,6 +5,20 @@ SET (CMAKE_ASM_COMPILER clang-cl.exe)
+ 
+ include(GNUInstallDirs)
+ 
++# The version resources (resource.rc) of the driver, zvol and tools take
++# their version from zfswin_version.h in the build tree: two macros,
++#   ZFSWIN_VERSION_BINARY  1,0,112,0
++#   ZFSWIN_VERSION_STRING  "1.0.112.0"
++# The build (zfsWindows scripts/build-driver.ps1) rewrites it when the
++# version changes; only the .rc files depend on it, so a new version
++# recompiles them and relinks.  A tree configured without it gets 0.0.0.0.
++set(ZFSWIN_VERSION_DIR "${CMAKE_BINARY_DIR}/zfswin-version")
++if (NOT EXISTS "${ZFSWIN_VERSION_DIR}/zfswin_version.h")
++	file(WRITE "${ZFSWIN_VERSION_DIR}/zfswin_version.h"
++		"#define ZFSWIN_VERSION_BINARY 0,0,0,0\n#define ZFSWIN_VERSION_STRING \"0.0.0.0\"\n")
++endif()
++string(APPEND CMAKE_RC_FLAGS " /I \"${ZFSWIN_VERSION_DIR}\"")
++
+ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}/contrib/windows/cmake")
+ find_package(WDK REQUIRED)
+ 
+diff --git a/cmd/os/windows/kstat/resource.rc b/cmd/os/windows/kstat/resource.rc
+index 5e3d52066..0571f9c6e 100644
+--- a/cmd/os/windows/kstat/resource.rc
++++ b/cmd/os/windows/kstat/resource.rc
+@@ -2,6 +2,7 @@
+ //
+ #include <windows.h>
+ #include "resource.h"
++#include "zfswin_version.h"
+ 
+ #define APSTUDIO_READONLY_SYMBOLS
+ /////////////////////////////////////////////////////////////////////////////
+@@ -53,7 +54,7 @@ END
+ // English (India) resources
+ 
+ #if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_ENN)
+-LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_INDIA
++LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+ #pragma code_page(1252)
+ 
+ /////////////////////////////////////////////////////////////////////////////
+@@ -62,8 +63,8 @@ LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_INDIA
+ //
+ 
+ VS_VERSION_INFO VERSIONINFO
+- FILEVERSION 1,0,0,1
+- PRODUCTVERSION 1,0,0,1
++ FILEVERSION ZFSWIN_VERSION_BINARY
++ PRODUCTVERSION ZFSWIN_VERSION_BINARY
+  FILEFLAGSMASK 0x3fL
+ #ifdef _DEBUG
+  FILEFLAGS 0x1L
+@@ -76,20 +77,20 @@ VS_VERSION_INFO VERSIONINFO
+ BEGIN
+     BLOCK "StringFileInfo"
+     BEGIN
+-        BLOCK "400904b0"
++        BLOCK "040904b0"
+         BEGIN
+-            VALUE "CompanyName", "TODO: <Company name>"
++            VALUE "CompanyName", "OpenZFS on Windows"
+             VALUE "FileDescription", "kstat.exe"
+-            VALUE "FileVersion", "1.0.0.1"
++            VALUE "FileVersion", ZFSWIN_VERSION_STRING
+             VALUE "LegalCopyright", "Copyright (C) 2021"
+             VALUE "OriginalFilename", "resource.rc"
+             VALUE "ProductName", "kstat.exe"
+-            VALUE "ProductVersion", "1.0.0.1"
++            VALUE "ProductVersion", ZFSWIN_VERSION_STRING
+         END
+     END
+     BLOCK "VarFileInfo"
+     BEGIN
+-        VALUE "Translation", 0x4009, 1200
++        VALUE "Translation", 0x409, 1200
+     END
+ END
+ 
+diff --git a/cmd/os/windows/zfsinstaller/resource.rc b/cmd/os/windows/zfsinstaller/resource.rc
+index a77bf60b0..2a81accd4 100644
+--- a/cmd/os/windows/zfsinstaller/resource.rc
++++ b/cmd/os/windows/zfsinstaller/resource.rc
+@@ -1,6 +1,7 @@
+ // Microsoft Visual C++ generated resource script.
+ //
+ #include "resource.h"
++#include "zfswin_version.h"
+ 
+ #define APSTUDIO_READONLY_SYMBOLS
+ /////////////////////////////////////////////////////////////////////////////
+@@ -52,7 +53,7 @@ END
+ // English (India) resources
+ 
+ #if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_ENN)
+-LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_INDIA
++LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+ #pragma code_page(1252)
+ 
+ /////////////////////////////////////////////////////////////////////////////
+@@ -61,8 +62,8 @@ LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_INDIA
+ //
+ 
+ VS_VERSION_INFO VERSIONINFO
+- FILEVERSION 1,0,0,1
+- PRODUCTVERSION 1,0,0,1
++ FILEVERSION ZFSWIN_VERSION_BINARY
++ PRODUCTVERSION ZFSWIN_VERSION_BINARY
+  FILEFLAGSMASK 0x3fL
+ #ifdef _DEBUG
+  FILEFLAGS 0x1L
+@@ -75,20 +76,20 @@ VS_VERSION_INFO VERSIONINFO
+ BEGIN
+     BLOCK "StringFileInfo"
+     BEGIN
+-        BLOCK "400904b0"
++        BLOCK "040904b0"
+         BEGIN
+-            VALUE "CompanyName", "TODO: <Company name>"
++            VALUE "CompanyName", "OpenZFS on Windows"
+             VALUE "FileDescription", "zfsinstaller.exe"
+-            VALUE "FileVersion", "1.0.0.1"
++            VALUE "FileVersion", ZFSWIN_VERSION_STRING
+             VALUE "LegalCopyright", "Copyright (C) 2021"
+             VALUE "OriginalFilename", "resource.rc"
+             VALUE "ProductName", "zfsinstaller.exe"
+-            VALUE "ProductVersion", "1.0.0.1"
++            VALUE "ProductVersion", ZFSWIN_VERSION_STRING
+         END
+     END
+     BLOCK "VarFileInfo"
+     BEGIN
+-        VALUE "Translation", 0x4009, 1200
++        VALUE "Translation", 0x409, 1200
+     END
+ END
+ 
+diff --git a/cmd/zdb/os/windows/resource.rc b/cmd/zdb/os/windows/resource.rc
+index 81fb21062..2b03691ee 100644
+--- a/cmd/zdb/os/windows/resource.rc
++++ b/cmd/zdb/os/windows/resource.rc
+@@ -2,6 +2,7 @@
+ //
+ #include <windows.h>
+ #include "resource.h"
++#include "zfswin_version.h"
+ 
+ #define APSTUDIO_READONLY_SYMBOLS
+ /////////////////////////////////////////////////////////////////////////////
+@@ -53,7 +54,7 @@ END
+ // English (India) resources
+ 
+ #if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_ENN)
+-LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_INDIA
++LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+ #pragma code_page(1252)
+ 
+ /////////////////////////////////////////////////////////////////////////////
+@@ -62,8 +63,8 @@ LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_INDIA
+ //
+ 
+ VS_VERSION_INFO VERSIONINFO
+- FILEVERSION 1,0,0,1
+- PRODUCTVERSION 1,0,0,1
++ FILEVERSION ZFSWIN_VERSION_BINARY
++ PRODUCTVERSION ZFSWIN_VERSION_BINARY
+  FILEFLAGSMASK 0x3fL
+ #ifdef _DEBUG
+  FILEFLAGS 0x1L
+@@ -76,20 +77,20 @@ VS_VERSION_INFO VERSIONINFO
+ BEGIN
+     BLOCK "StringFileInfo"
+     BEGIN
+-        BLOCK "400904b0"
++        BLOCK "040904b0"
+         BEGIN
+-            VALUE "CompanyName", "TODO: <Company name>"
++            VALUE "CompanyName", "OpenZFS on Windows"
+             VALUE "FileDescription", "zdb.exe"
+-            VALUE "FileVersion", "1.0.0.1"
++            VALUE "FileVersion", ZFSWIN_VERSION_STRING
+             VALUE "LegalCopyright", "Copyright (C) 2021"
+             VALUE "OriginalFilename", "resource.rc"
+             VALUE "ProductName", "zdb.exe"
+-            VALUE "ProductVersion", "1.0.0.1"
++            VALUE "ProductVersion", ZFSWIN_VERSION_STRING
+         END
+     END
+     BLOCK "VarFileInfo"
+     BEGIN
+-        VALUE "Translation", 0x4009, 1200
++        VALUE "Translation", 0x409, 1200
+     END
+ END
+ 
+diff --git a/cmd/zfs/os/windows/resource.rc b/cmd/zfs/os/windows/resource.rc
+index aac3a29d7..d4b33e40a 100644
+--- a/cmd/zfs/os/windows/resource.rc
++++ b/cmd/zfs/os/windows/resource.rc
+@@ -2,6 +2,7 @@
+ //
+ #include <windows.h>
+ #include "resource.h"
++#include "zfswin_version.h"
+ 
+ #define APSTUDIO_READONLY_SYMBOLS
+ /////////////////////////////////////////////////////////////////////////////
+@@ -53,7 +54,7 @@ END
+ // English (India) resources
+ 
+ #if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_ENN)
+-LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_INDIA
++LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+ #pragma code_page(1252)
+ 
+ /////////////////////////////////////////////////////////////////////////////
+@@ -62,8 +63,8 @@ LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_INDIA
+ //
+ 
+ VS_VERSION_INFO VERSIONINFO
+- FILEVERSION 1,0,0,1
+- PRODUCTVERSION 1,0,0,1
++ FILEVERSION ZFSWIN_VERSION_BINARY
++ PRODUCTVERSION ZFSWIN_VERSION_BINARY
+  FILEFLAGSMASK 0x3fL
+ #ifdef _DEBUG
+  FILEFLAGS 0x1L
+@@ -76,20 +77,20 @@ VS_VERSION_INFO VERSIONINFO
+ BEGIN
+     BLOCK "StringFileInfo"
+     BEGIN
+-        BLOCK "400904b0"
++        BLOCK "040904b0"
+         BEGIN
+-            VALUE "CompanyName", "TODO: <Company name>"
++            VALUE "CompanyName", "OpenZFS on Windows"
+             VALUE "FileDescription", "zfs.exe"
+-            VALUE "FileVersion", "1.0.0.1"
++            VALUE "FileVersion", ZFSWIN_VERSION_STRING
+             VALUE "LegalCopyright", "Copyright (C) 2021"
+             VALUE "OriginalFilename", "resource.rc"
+             VALUE "ProductName", "zfs.exe"
+-            VALUE "ProductVersion", "1.0.0.1"
++            VALUE "ProductVersion", ZFSWIN_VERSION_STRING
+         END
+     END
+     BLOCK "VarFileInfo"
+     BEGIN
+-        VALUE "Translation", 0x4009, 1200
++        VALUE "Translation", 0x409, 1200
+     END
+ END
+ 
+diff --git a/cmd/zpool/os/windows/resource.rc b/cmd/zpool/os/windows/resource.rc
+index 645b0d5f1..63479d08a 100644
+--- a/cmd/zpool/os/windows/resource.rc
++++ b/cmd/zpool/os/windows/resource.rc
+@@ -1,6 +1,7 @@
+ // Microsoft Visual C++ generated resource script.
+ //
+ #include "resource.h"
++#include "zfswin_version.h"
+ 
+ #define APSTUDIO_READONLY_SYMBOLS
+ /////////////////////////////////////////////////////////////////////////////
+@@ -52,7 +53,7 @@ END
+ // English (India) resources
+ 
+ #if !defined(AFX_RESOURCE_DLL) || defined(AFX_TARG_ENN)
+-LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_INDIA
++LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+ #pragma code_page(1252)
+ 
+ /////////////////////////////////////////////////////////////////////////////
+@@ -61,8 +62,8 @@ LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_INDIA
+ //
+ 
+ VS_VERSION_INFO VERSIONINFO
+- FILEVERSION 1,0,0,1
+- PRODUCTVERSION 1,0,0,1
++ FILEVERSION ZFSWIN_VERSION_BINARY
++ PRODUCTVERSION ZFSWIN_VERSION_BINARY
+  FILEFLAGSMASK 0x3fL
+ #ifdef _DEBUG
+  FILEFLAGS 0x1L
+@@ -75,20 +76,20 @@ VS_VERSION_INFO VERSIONINFO
+ BEGIN
+     BLOCK "StringFileInfo"
+     BEGIN
+-        BLOCK "400904b0"
++        BLOCK "040904b0"
+         BEGIN
+-            VALUE "CompanyName", "TODO: <Company name>"
++            VALUE "CompanyName", "OpenZFS on Windows"
+             VALUE "FileDescription", "zpool.exe"
+-            VALUE "FileVersion", "1.0.0.1"
++            VALUE "FileVersion", ZFSWIN_VERSION_STRING
+             VALUE "LegalCopyright", "Copyright (C) 2021"
+             VALUE "OriginalFilename", "resource.rc"
+             VALUE "ProductName", "zpool.exe"
+-            VALUE "ProductVersion", "1.0.0.1"
++            VALUE "ProductVersion", ZFSWIN_VERSION_STRING
+         END
+     END
+     BLOCK "VarFileInfo"
+     BEGIN
+-        VALUE "Translation", 0x4009, 1200
++        VALUE "Translation", 0x409, 1200
+     END
+ END
+ 
+diff --git a/module/os/windows/resource.rc b/module/os/windows/resource.rc
+index 764f4c8ed..e049cc091 100644
+--- a/module/os/windows/resource.rc
++++ b/module/os/windows/resource.rc
+@@ -2,6 +2,7 @@
+ //
+ #include <windows.h>
+ #include "resource.h"
++#include "zfswin_version.h"
+ /////////////////////////////////////////////////////////////////////////////
+ // English (United States) resources
+ 
+@@ -40,8 +41,8 @@ END
+ //
+ 
+ VS_VERSION_INFO VERSIONINFO
+- FILEVERSION 1,0,0,1
+- PRODUCTVERSION 1,0,0,1
++ FILEVERSION ZFSWIN_VERSION_BINARY
++ PRODUCTVERSION ZFSWIN_VERSION_BINARY
+  FILEFLAGSMASK 0x3fL
+ #ifdef _DEBUG
+  FILEFLAGS 0x1L
+@@ -54,21 +55,21 @@ VS_VERSION_INFO VERSIONINFO
+ BEGIN
+     BLOCK "StringFileInfo"
+     BEGIN
+-        BLOCK "400904b0"
++        BLOCK "040904b0"
+         BEGIN
+-            VALUE "CompanyName", "TODO: <Company name>"
++            VALUE "CompanyName", "OpenZFS on Windows"
+             VALUE "FileDescription", "OpenZFS.sys"
+-            VALUE "FileVersion", "1.0.0.1"
++            VALUE "FileVersion", ZFSWIN_VERSION_STRING
+             VALUE "InternalName", "resource.rc"
+             VALUE "LegalCopyright", "Copyright (C) 2021"
+             VALUE "OriginalFilename", "resource.rc"
+             VALUE "ProductName", "OpenZFS.sys"
+-            VALUE "ProductVersion", "1.0.0.1"
++            VALUE "ProductVersion", ZFSWIN_VERSION_STRING
+         END
+     END
+     BLOCK "VarFileInfo"
+     BEGIN
+-        VALUE "Translation", 0x4009, 1200
++        VALUE "Translation", 0x409, 1200
+     END
+ END
+ 
+diff --git a/module/os/windows/zvol/CMakeLists.txt b/module/os/windows/zvol/CMakeLists.txt
+index b2cccdd13..0dcd7092a 100644
+--- a/module/os/windows/zvol/CMakeLists.txt
++++ b/module/os/windows/zvol/CMakeLists.txt
+@@ -8,7 +8,7 @@ wdk_add_driver(OpenZVOL
+   ../../../avl/avl.c
+   ../debug.c
+   # OpenZFS_perf.rc
+-  # resource.rc
++  resource.rc
+ )
+ 
+ target_link_libraries(OpenZVOL
+diff --git a/module/os/windows/zvol/resource.rc b/module/os/windows/zvol/resource.rc
+new file mode 100644
+index 000000000..5a0416505
+--- /dev/null
++++ b/module/os/windows/zvol/resource.rc
+@@ -0,0 +1,38 @@
++// Version resource of OpenZVOL.sys.  The version comes from
++// zfswin_version.h in the build tree (see the top-level CMakeLists.txt).
++#include <windows.h>
++#include "zfswin_version.h"
++
++LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
++
++VS_VERSION_INFO VERSIONINFO
++ FILEVERSION ZFSWIN_VERSION_BINARY
++ PRODUCTVERSION ZFSWIN_VERSION_BINARY
++ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
++#ifdef _DEBUG
++ FILEFLAGS VS_FF_DEBUG
++#else
++ FILEFLAGS 0x0L
++#endif
++ FILEOS VOS_NT_WINDOWS32
++ FILETYPE VFT_DRV
++ FILESUBTYPE VFT2_DRV_SYSTEM
++BEGIN
++    BLOCK "StringFileInfo"
++    BEGIN
++        BLOCK "040904b0"
++        BEGIN
++            VALUE "CompanyName", "OpenZFS on Windows"
++            VALUE "FileDescription", "OpenZVOL.sys"
++            VALUE "FileVersion", ZFSWIN_VERSION_STRING
++            VALUE "InternalName", "OpenZVOL.sys"
++            VALUE "OriginalFilename", "OpenZVOL.sys"
++            VALUE "ProductName", "OpenZVOL.sys"
++            VALUE "ProductVersion", ZFSWIN_VERSION_STRING
++        END
++    END
++    BLOCK "VarFileInfo"
++    BEGIN
++        VALUE "Translation", 0x409, 1200
++    END
++END

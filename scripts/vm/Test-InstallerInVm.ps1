@@ -16,6 +16,10 @@ From the "fixtures" checkpoint (test signing on, no driver installed):
  6. uninstall refused while a pool is imported;
  7. upgrade to -UpgradeMsi: refused while a pool is imported, rolled back
     (WIXFAILWHENDEFERRED=1), then done with ZFSWIN_EXPORT_POOLS=1 and a reboot;
+    every installed file must then be -UpgradeMsi's copy and the running
+    OpenZFS.sys its driver (as after 3 and 5, for -Msi; issue #60).  An
+    upgrade package from build-installer.ps1 -Version has the same binaries;
+    a later build (build-release.ps1 -BuildDriver) tests their replacement;
  8. uninstall and reboot: nothing package-owned remains and the pool images
     are byte-identical;
  9. the pool images are copied to TestVolumes\vm\installer for Linux.
@@ -44,7 +48,7 @@ $version = if ($Version) { $Version } else { & (Join-Path $repo "scripts\Get-Zfs
 $tag = if ($Configuration -eq "Debug") { "-debug" } else { "" }
 if (-not $Msi) { $Msi = Join-Path $repo "out\release\$version\OpenZFS-for-Windows-$version-x64-testsigned$tag.msi" }
 if (-not $UpgradeMsi) { $UpgradeMsi = Get-ChildItem (Join-Path $repo "out\release") -Recurse -Filter "OpenZFS-for-Windows-*-x64-testsigned$tag.msi" | Where-Object FullName -ne $Msi | Sort-Object LastWriteTime | Select-Object -Last 1 -ExpandProperty FullName }
-if (-not $UpgradeMsi) { throw "No upgrade package: build one with build-installer.ps1 -Version <higher>." }
+if (-not $UpgradeMsi) { throw "No upgrade package: build a later release (build-release.ps1 -BuildDriver), or one with build-installer.ps1 -Version <higher>." }
 $guestMsi = "C:\zfswin\installer\" + (Split-Path -Leaf $Msi)
 $guestUpgradeMsi = "C:\zfswin\installer\" + (Split-Path -Leaf $UpgradeMsi)
 $failures = [Collections.Generic.List[string]]::new()
@@ -101,6 +105,16 @@ function Restart-Guest {
     Invoke-Command $s { Restart-Computer -Force }
     Remove-PSSession $s
     Start-Sleep -Seconds 45
+}
+
+# Every file the package installs is its copy, and the OpenZFS.sys that
+# runs (after the restart before this) is the package's (issue #60).
+function Expect-Payload($label, $path) {
+    $p = Guest "payload" @{ Msi = $path }
+    Record "installer-payload-$label" $p
+    Expect "${label}: package unpacked" ($p.extractExit -eq 0 -and $p.compared -gt 0) "exit $($p.extractExit), $($p.compared) files"
+    Expect "${label}: installed files are the package's" (@($p.missing).Count -eq 0 -and @($p.different).Count -eq 0) "missing: $($p.missing -join ', '); different: $($p.different -join ', ')"
+    Expect "${label}: running OpenZFS.sys is the package's" ($p.drivers.OpenZFS.state -eq 'Running' -and $p.drivers.OpenZFS.matchesPackage) "state $($p.drivers.OpenZFS.state), version $($p.drivers.OpenZFS.version)"
 }
 
 function Msi($label, $path, $action = "install", [string[]]$properties = @()) {
@@ -195,6 +209,7 @@ Expect "module discoverable" ($installed.module -match "^$([regex]::Escape($vers
 Expect "event source" ($installed.eventSource)
 Expect "ARP entry" ($installed.arp.DisplayVersion -eq $version -and $installed.arp.Publisher)
 Expect "zfswin talks to the broker" ($installed.zfswinVersion.protocol -eq 1)
+Expect-Payload "install" $guestMsi
 
 # --- 4. workflows ---------------------------------------------------------------------------
 $cli = Guest "cli"
@@ -273,6 +288,7 @@ $repaired = Guest "state"
 Record "installer-state-repaired" $repaired
 Expect "repaired driver and broker run" ($repaired.services.OpenZFS.state -eq 'Running' -and $repaired.services.ZfsWinBroker.state -eq 'Running' -and $repaired.zfswinVersion.protocol -eq 1)
 Expect "pool imported after repair and restart" (@($repaired.importedPools) -contains 'zwin') ($repaired.importedPools -join ', ')
+Expect-Payload "repair" $guestMsi
 
 # --- 6. uninstall refused while a pool is imported -------------------------------------------
 $r = Msi "uninstall-refused" $guestMsi "uninstall"
@@ -309,6 +325,7 @@ $newVersion = (Split-Path -Leaf $UpgradeMsi) -replace '^OpenZFS-for-Windows-', '
 Expect "upgraded version" ($upgraded.arp.DisplayVersion -eq $newVersion -and @($upgraded.arp).Count -eq 1) "$($upgraded.arp.DisplayVersion)"
 Expect "upgraded driver and broker run" ($upgraded.services.OpenZFS.state -eq 'Running' -and $upgraded.services.ZfsWinBroker.state -eq 'Running' -and @($upgraded.driverPackages).Count -eq 2)
 Expect "pool imported after upgrade and restart" (@($upgraded.importedPools) -contains 'zwin') ($upgraded.importedPools -join ', ')
+Expect-Payload "upgrade" $guestUpgradeMsi
 $exp = Guest "export"
 Expect "export before uninstall" ($exp.exit -eq 0)
 

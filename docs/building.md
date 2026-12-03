@@ -114,7 +114,11 @@ optimization differs.
 
 Options:
 
-- `-BuildDriver` rebuilds the driver trees first.
+- `-BuildDriver` rebuilds the driver trees first. A new version needs it:
+  the driver and the OpenZFS tools carry the build's version in their
+  version resources (patch 0048), and the MSIs refuse any binary whose
+  FileVersion is not `1.0.N.0`. Windows Installer keeps an installed file
+  unless the package's copy has a higher version (issue #60).
 - `-NoIncrement` rebuilds without changing the version.
 - `-Configuration Release` or `-Configuration Debug` builds only one; the
   default is both.
