@@ -149,13 +149,19 @@ jobs:
 
       # No ICE validation in CI.  An array, not "Release,Debug": the step
       # runs the script with -Command, where ValidateSet sees the joined
-      # string before the script splits it.  -Parallel: one lane per
-      # architecture and configuration, their logs grouped in the step's
-      # output and kept in out\logs.
+      # string before the script splits it.
+      #
+      # Not -Parallel: the x64 and arm64 lanes both write WPP trace headers
+      # into the shared third_party/openzfs-windows/out/build directory
+      # (unlike the per-architecture CMake build trees), and ninja can decide
+      # mid-build that a lane needs to re-run CMake, racing the other lane's
+      # tracewpp on the same filename (issue #55 - ERROR_SHARING_VIOLATION,
+      # a different .tmh file each time). Running architectures one after
+      # another avoids the race at the cost of wall-clock time.
       - name: Build
         run: |
           $configurations = '${{ steps.plan.outputs.configurations }}' -split ','
-          scripts\build-release.ps1 -NoIncrement -BuildDriver -NoValidation -Parallel -Configuration $configurations
+          scripts\build-release.ps1 -NoIncrement -BuildDriver -NoValidation -Configuration $configurations
 
       - name: Upload build logs
         if: ${{ failure() }}
