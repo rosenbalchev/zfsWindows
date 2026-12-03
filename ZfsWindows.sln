@@ -35,6 +35,8 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Zfs.UserMode.Tests", "tests\Zfs.UserMode.Tests\Zfs.UserMode.Tests.csproj", "{28FB55E3-7787-4E6E-85AE-7D34D7996462}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Zfs.Admin.SetupActions", "src\managed\Zfs.Admin.SetupActions\Zfs.Admin.SetupActions.csproj", "{5DABA199-06D7-47B6-AA97-9FB729833F0E}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -173,6 +175,18 @@ Global
 		{28FB55E3-7787-4E6E-85AE-7D34D7996462}.Release|x64.Build.0 = Release|Any CPU
 		{28FB55E3-7787-4E6E-85AE-7D34D7996462}.Release|x86.ActiveCfg = Release|Any CPU
 		{28FB55E3-7787-4E6E-85AE-7D34D7996462}.Release|x86.Build.0 = Release|Any CPU
+		{5DABA199-06D7-47B6-AA97-9FB729833F0E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5DABA199-06D7-47B6-AA97-9FB729833F0E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5DABA199-06D7-47B6-AA97-9FB729833F0E}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{5DABA199-06D7-47B6-AA97-9FB729833F0E}.Debug|x64.Build.0 = Debug|Any CPU
+		{5DABA199-06D7-47B6-AA97-9FB729833F0E}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{5DABA199-06D7-47B6-AA97-9FB729833F0E}.Debug|x86.Build.0 = Debug|Any CPU
+		{5DABA199-06D7-47B6-AA97-9FB729833F0E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5DABA199-06D7-47B6-AA97-9FB729833F0E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5DABA199-06D7-47B6-AA97-9FB729833F0E}.Release|x64.ActiveCfg = Release|Any CPU
+		{5DABA199-06D7-47B6-AA97-9FB729833F0E}.Release|x64.Build.0 = Release|Any CPU
+		{5DABA199-06D7-47B6-AA97-9FB729833F0E}.Release|x86.ActiveCfg = Release|Any CPU
+		{5DABA199-06D7-47B6-AA97-9FB729833F0E}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -186,5 +200,6 @@ Global
 		{189A4EDE-375E-4886-8A63-6F1E6EB5C5DF} = {07C2787E-EAC7-C090-1BA3-A61EC2A24D84}
 		{90DCAA9C-EE43-40F9-A477-2CA1D2A32BE7} = {07C2787E-EAC7-C090-1BA3-A61EC2A24D84}
 		{28FB55E3-7787-4E6E-85AE-7D34D7996462} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+		{5DABA199-06D7-47B6-AA97-9FB729833F0E} = {740F2F8A-03DD-0AB5-5B09-13F1E599E4C1}
 	EndGlobalSection
 EndGlobal

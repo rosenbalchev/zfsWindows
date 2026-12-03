@@ -209,7 +209,8 @@ msiexec /i OpenZFS-for-Windows-<v>-x64.msi /qn /norestart /l*v install.log [PROP
 | --- | --- | --- |
 | `INSTALLFOLDER` | `%ProgramFiles%\OpenZFS for Windows` | Install location |
 | `ADDTOPATH` | `1` | Set `0` to leave the system `PATH` unchanged |
-| `ZFSWIN_EXPORT_POOLS` | unset | `1`: on upgrade, repair or uninstall, export imported pools. Without it, setup refuses. Export is never forced; a busy pool still stops setup. |
+| `ZFSWIN_EXPORT_POOLS` | unset | `1`: on upgrade, repair or uninstall, export imported pools. Without it, setup refuses (an interactive upgrade asks instead). Export is never forced; a busy pool still stops setup. |
+| `ZFSWIN_REIMPORT_POOLS` | `1` | `0`: after an upgrade or repair, leave the pools that setup exported exported. By default setup imports them again at the end. |
 | `ZFSWIN_ALLOW_PENDING_REBOOT` | unset | `1`: install even though a reboot is pending |
 | `WIXFAILWHENDEFERRED` | unset | `1`: fail on purpose at the end of the install, to test rollback |
 
@@ -227,12 +228,19 @@ output appears there, including `zfsinstaller` and the pool check.
   (`msiexec /fa` ignores property assignments, so it cannot pass
   `ZFSWIN_EXPORT_POOLS`.) Repair restores the files and the service
   configuration. A running driver of the same build is kept.
-- **Upgrade:** run the newer MSI. The pools are checked first. They are
-  exported (with `ZFSWIN_EXPORT_POOLS=1`), or setup refuses, before any file
-  changes. The new version is then installed and the old one removed, in one
-  transaction, so a failure restores the old version. A driver of the same
-  build is kept running. A new driver build replaces the old one and takes
-  effect after a restart. Then import your pools again.
+- **Upgrade:** run the newer MSI. The pools are checked first. Run
+  interactively (double-click), setup lists the imported pools and asks
+  whether to export them and import them again afterwards. *No* cancels
+  setup with nothing changed. Unattended, they are exported with
+  `ZFSWIN_EXPORT_POOLS=1`, or setup refuses, before any file changes. The new
+  version is then installed and the old one removed, in one transaction, so
+  a failure restores the old version. A driver of the same build is kept
+  running. A new driver build replaces the old one and takes effect after a
+  restart. At the end, setup imports the exported pools again, unless
+  `ZFSWIN_REIMPORT_POOLS=0`. Interactively, it names any pool it could not
+  import (for example, when the new driver waits for a restart) and the
+  command to import it. It does the same when setup fails or is cancelled
+  after exporting them. Pool data is never changed.
 - **Uninstall:** use *Settings > Apps*, or
   `msiexec /x <msi or product code> /qn ZFSWIN_EXPORT_POOLS=1`. Setup refuses
   while pools are imported. It removes only what it installed: its files,

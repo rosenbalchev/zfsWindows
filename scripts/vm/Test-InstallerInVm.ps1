@@ -266,12 +266,13 @@ for ($restart = 1; $restart -le 4 -and (Guest "state").pendingReboot; $restart++
 }
 $r = Msi "repair" $guestMsi "repair" @("ZFSWIN_EXPORT_POOLS=1")
 Expect "repair succeeds" ($r.exit -in 0, 3010) "exit $($r.exit)"
+# Setup imports the pools it exported again (issue #58), here from the image folder.
+Expect "repair imported the pool again" (($r.setup -join ' ') -match 'Imported pool \d+') ($r.setup -join ' | ')
 Restart-Guest
 $repaired = Guest "state"
 Record "installer-state-repaired" $repaired
 Expect "repaired driver and broker run" ($repaired.services.OpenZFS.state -eq 'Running' -and $repaired.services.ZfsWinBroker.state -eq 'Running' -and $repaired.zfswinVersion.protocol -eq 1)
-$imp = Guest "import"
-Expect "import after repair" ($imp.exit -eq 0) ($imp | ConvertTo-Json -Compress)
+Expect "pool imported after repair and restart" (@($repaired.importedPools) -contains 'zwin') ($repaired.importedPools -join ', ')
 
 # --- 6. uninstall refused while a pool is imported -------------------------------------------
 $r = Msi "uninstall-refused" $guestMsi "uninstall"
@@ -293,19 +294,21 @@ Restart-Guest
 $after = Guest "state"
 Record "installer-state-upgrade-rolled-back-rebooted" $after
 Expect "old version works after the rolled-back upgrade" ($after.services.OpenZFS.state -eq 'Running' -and $after.zfswinVersion.protocol -eq 1)
-$imp = Guest "import"
+# The forced failure can come after setup imported the pool again (issue
+# #58); import it here only if it is not imported.
+$imp = if (@($after.importedPools) -contains 'zwin') { @{ exit = 0; alreadyImported = $true } } else { Guest "import" }
 Expect "import after rolled-back upgrade" ($imp.exit -eq 0) ($imp | ConvertTo-Json -Compress)
 $r = Msi "upgrade" $guestUpgradeMsi "install" @("ZFSWIN_EXPORT_POOLS=1")
 Expect "upgrade succeeds" ($r.exit -in 0, 3010) "exit $($r.exit)"
 Expect "upgrade exported the pool" (($r.setup -join ' ') -match 'Exported zwin') ($r.setup -join ' | ')
+Expect "upgrade imported the pool again" (($r.setup -join ' ') -match 'Imported pool \d+') ($r.setup -join ' | ')
 Restart-Guest
 $upgraded = Guest "state"
 Record "installer-state-upgraded" $upgraded
 $newVersion = (Split-Path -Leaf $UpgradeMsi) -replace '^OpenZFS-for-Windows-', '' -replace '-x64-testsigned(-debug)?\.msi$', ''
 Expect "upgraded version" ($upgraded.arp.DisplayVersion -eq $newVersion -and @($upgraded.arp).Count -eq 1) "$($upgraded.arp.DisplayVersion)"
 Expect "upgraded driver and broker run" ($upgraded.services.OpenZFS.state -eq 'Running' -and $upgraded.services.ZfsWinBroker.state -eq 'Running' -and @($upgraded.driverPackages).Count -eq 2)
-$imp = Guest "import"
-Expect "import after upgrade" ($imp.exit -eq 0) ($imp | ConvertTo-Json -Compress)
+Expect "pool imported after upgrade and restart" (@($upgraded.importedPools) -contains 'zwin') ($upgraded.importedPools -join ', ')
 $exp = Guest "export"
 Expect "export before uninstall" ($exp.exit -eq 0)
 
