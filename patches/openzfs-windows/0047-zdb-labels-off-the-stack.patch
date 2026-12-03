@@ -1,0 +1,34 @@
+diff --git a/cmd/zdb/zdb.c b/cmd/zdb/zdb.c
+--- a/cmd/zdb/zdb.c
++++ b/cmd/zdb/zdb.c
+@@ -5997,7 +5997,12 @@ static int
+ dump_label(const char *dev)
+ {
+ 	char path[MAXPATHLEN];
+-	zdb_label_t labels[VDEV_LABELS] = {{{{0}}}};
++	/*
++	 * VDEV_LABELS labels of 256 KiB each: on the heap, not the stack.
++	 * A 1 MiB array overflows the 1 MiB default main-thread stack on
++	 * Windows before the function prints anything.
++	 */
++	zdb_label_t *labels;
+ 	uint64_t psize, ashift, l2cache;
+ 	struct stat64 statbuf;
+ 	boolean_t config_found = B_FALSE;
+@@ -6046,6 +6051,8 @@ dump_label(const char *dev)
+ 		(void) printf("failed to invalidate cache '%s' : %s\n", path,
+ 		    strerror(errno));
+ 
++	labels = umem_zalloc(VDEV_LABELS * sizeof (zdb_label_t), UMEM_NOFAIL);
++
+ 	avl_create(&config_tree, cksum_record_compare,
+ 	    sizeof (cksum_record_t), offsetof(cksum_record_t, link));
+ 	avl_create(&uberblock_tree, cksum_record_compare,
+@@ -6174,6 +6181,7 @@ dump_label(const char *dev)
+ 	avl_destroy(&config_tree);
+ 	avl_destroy(&uberblock_tree);
+ 
++	umem_free(labels, VDEV_LABELS * sizeof (zdb_label_t));
+ 	(void) close(fd);
+ 
+ 	return (config_found == B_FALSE ? 2 :
