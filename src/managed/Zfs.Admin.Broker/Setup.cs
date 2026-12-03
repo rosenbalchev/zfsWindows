@@ -35,6 +35,7 @@ static class Setup
             {
                 "preflight" => Preflight(options),
                 "check-pools" => CheckPools(bin, options.ContainsKey("--export")),
+                "import-pools" => ImportPools(bin, Required(options, "--pools"), options.GetValueOrDefault("--dirs")),
                 "driver-install" => DriverInstall(bin, Required(options, "--driver-dir")),
                 "driver-uninstall" => DriverUninstall(bin, Required(options, "--driver-dir")),
                 _ => Usage(),
@@ -52,6 +53,7 @@ static class Setup
         Console.Error.WriteLine("""
             usage: ZfsWinBroker.exe --setup preflight [--test-signing-thumbprint <sha1>] [--allow-pending-reboot] [--fresh-install]
                    ZfsWinBroker.exe --setup check-pools [--export]
+                   ZfsWinBroker.exe --setup import-pools --pools <guid>[,<guid>...] [--dirs "<dir>[|<dir>...]"]
                    ZfsWinBroker.exe --setup driver-install --driver-dir <dir>
                    ZfsWinBroker.exe --setup driver-uninstall --driver-dir <dir>
             """);
@@ -216,6 +218,65 @@ static class Setup
         }
         return 0;
     }
+
+    /// <summary>
+    /// The pools that check-pools --export exported, imported again at the
+    /// end of an upgrade or repair (issue #58), by GUID: first on the disks,
+    /// then in the folders of their file vdevs.  Never fails setup: a pool
+    /// that does not import is still exported and intact, and the UI tells
+    /// the user how to import it.
+    /// </summary>
+    static int ImportPools(string bin, string poolList, string? dirList)
+    {
+        string[]? guids = ParseImportGuids(poolList);
+        if (guids is null)
+            throw new InvalidOperationException($"--pools must be pool GUIDs separated by commas, not '{poolList}'.");
+        string[] dirs = ParseImportDirs(dirList);
+        if (!DriverRunning())
+        {
+            Console.WriteLine($"NOT IMPORTED: the OpenZFS driver is not running (restart Windows), so pools {string.Join(", ", guids)} stay exported. Import them with zfswin pool import <pool>.");
+            return 0;
+        }
+        var runner = new ProcessToolRunner(bin);
+        ToolResult list = runner.RunAsync(ZfsTool.Zpool, ["list", "-H", "-o", "guid"], TimeSpan.FromMinutes(2), CancellationToken.None).GetAwaiter().GetResult();
+        var imported = list.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
+        foreach (string guid in guids)
+        {
+            if (imported.Contains(guid))
+            {
+                Console.WriteLine($"Pool {guid} is imported already.");
+                continue;
+            }
+            ToolResult r = runner.RunAsync(ZfsTool.Zpool, ["import", guid], TimeSpan.FromMinutes(10), CancellationToken.None).GetAwaiter().GetResult();
+            if (r.ExitCode != 0 && dirs.Length > 0)
+            {
+                Console.WriteLine($"zpool import {guid}: {r.StandardError.Trim()} Trying the image-file folders.");
+                var args = new List<string> { "import" };
+                foreach (string d in dirs)
+                    args.AddRange(["-d", d]);
+                args.Add(guid);
+                r = runner.RunAsync(ZfsTool.Zpool, args, TimeSpan.FromMinutes(10), CancellationToken.None).GetAwaiter().GetResult();
+            }
+            if (r.ExitCode == 0)
+                Console.WriteLine($"Imported pool {guid}.");
+            else
+                Console.WriteLine($"NOT IMPORTED: pool {guid} ({r.ExitCode}): {r.StandardError.Trim()} It stays exported; import it with zfswin pool import <pool>.");
+        }
+        return 0;
+    }
+
+    /// <summary>The GUIDs of "--pools a,b", or null if any is not a decimal GUID.</summary>
+    internal static string[]? ParseImportGuids(string value)
+    {
+        string[] guids = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return guids.Length > 0 && guids.All(g => g.Length <= 20 && g.All(char.IsAsciiDigit)) ? guids : null;
+    }
+
+    /// <summary>The folders of "--dirs a|b"; only fully qualified paths.</summary>
+    internal static string[] ParseImportDirs(string? value) =>
+        (value ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(Path.IsPathFullyQualified)
+            .ToArray();
 
     // --- driver --------------------------------------------------------------------
 

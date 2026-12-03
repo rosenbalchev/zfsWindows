@@ -448,7 +448,7 @@ switch ($Stage) {
         [ordered]@{
             action = $Action; msi = $Msi; properties = $Properties; exit = $p.ExitCode; log = $Log
             refused = @($text | Select-String 'REFUSED:' | ForEach-Object { ($_.Line -replace '^.*REFUSED:', 'REFUSED:').Trim() } | Select-Object -Unique)
-            setup = @($text | Select-String 'WixQuietExec.*(Preflight|passed|Windows (client|Server)|Secure Boot|zfsinstaller exit|REBOOT|Imported pools|Exported|No pools|not running)' |
+            setup = @($text | Select-String 'WixQuietExec.*(Preflight|passed|Windows (client|Server)|Secure Boot|zfsinstaller exit|REBOOT|Imported pools|Exported|No pools|not running|Imported pool \d|NOT IMPORTED|imported already)' |
                 ForEach-Object { ($_.Line -replace '^.*WixQuietExec[^:]*:\s*', '').Trim() } | Select-Object -Unique)
             rollback = [bool]($text | Select-String 'Rollback|rolling back' -SimpleMatch -Quiet)
             reboot = @($text | Select-String 'ReplacedInUseFiles|REBOOT|Restart' | Select-Object -Last 3 | ForEach-Object { $_.Line.Trim() })

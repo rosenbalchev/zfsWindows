@@ -57,7 +57,7 @@ if ($Variant -eq "usermode") {
     return
 }
 
-foreach ($required in (Join-Path $driver "OpenZFS.sys"), (Join-Path $admin "zfswin.exe"), (Join-Path $admin "ZfsWinBroker.exe")) {
+foreach ($required in (Join-Path $driver "OpenZFS.sys"), (Join-Path $admin "zfswin.exe"), (Join-Path $admin "ZfsWinBroker.exe"), (Join-Path $admin "ZfsWinSetupActions.dll")) {
     if (-not (Test-Path $required)) { throw "$required is missing; run build-driver.ps1 and build-admin.ps1 -Architecture $Architecture first." }
 }
 # The driver package must match the MSI's architecture.
@@ -71,8 +71,10 @@ if (-not $cert) { throw "The zfsWindows test-signing certificate is missing; run
 
 # --- stage --------------------------------------------------------------------
 if (Test-Path $payload) { Remove-Item -Recurse -Force $payload }
-foreach ($d in "bin", "driver", "licenses", "symbols", "ZfsWin") { New-Item -ItemType Directory -Force (Join-Path $payload $d) | Out-Null }
+foreach ($d in "bin", "driver", "licenses", "symbols", "ZfsWin", "setup") { New-Item -ItemType Directory -Force (Join-Path $payload $d) | Out-Null }
 Copy-Item (Join-Path $admin "zfswin.exe"), (Join-Path $admin "ZfsWinBroker.exe"), (Join-Path $admin "ZfsWinGui.exe") (Join-Path $payload "bin")
+# The MSI's own custom-action DLL (Binary table; not installed).
+Copy-Item (Join-Path $admin "ZfsWinSetupActions.dll") (Join-Path $payload "setup")
 foreach ($tool in "zpool.exe", "zfs.exe", "zdb.exe", "kstat.exe", "zfsinstaller.exe") { Copy-Item (Join-Path $driver $tool) (Join-Path $payload "bin") }
 foreach ($file in "OpenZFS.inf", "OpenZFS.sys", "OpenZFS.cat", "OpenZFS.man", "OpenZVOL.inf", "OpenZVOL.sys", "OpenZVOL.cat") {
     Copy-Item (Join-Path $driver $file) (Join-Path $payload "driver")
@@ -101,7 +103,7 @@ $openzfsCommit = (& git -C (Join-Path $root "third_party\openzfs-windows") rev-p
 } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $payload "VERSION.json")
 
 # --- sign and verify ----------------------------------------------------------------
-foreach ($exe in Get-ChildItem (Join-Path $payload "bin") -Filter *.exe) {
+foreach ($exe in @(Get-ChildItem (Join-Path $payload "bin") -Filter *.exe) + @(Get-ChildItem (Join-Path $payload "setup") -Filter *.dll)) {
     if ((Get-AuthenticodeSignature $exe.FullName).SignerCertificate.Thumbprint -ne $cert.Thumbprint) {
         & $signtool sign /q /fd sha256 /sha1 $cert.Thumbprint $exe.FullName
         if ($LASTEXITCODE -ne 0) { throw "signtool failed for $($exe.Name)" }
@@ -114,7 +116,7 @@ foreach ($script in Get-ChildItem (Join-Path $payload "ZfsWin") -Include *.psm1,
 # Never package unsigned bits: every binary, catalog and script must carry
 # this build's signature.  (The test root is not trusted on the build host,
 # so the status is UnknownError; the signer is what is checked.)
-$unsigned = Get-ChildItem $payload -Recurse -Include *.exe, *.sys, *.cat, *.psm1, *.psd1, *.ps1xml |
+$unsigned = Get-ChildItem $payload -Recurse -Include *.exe, *.dll, *.sys, *.cat, *.psm1, *.psd1, *.ps1xml |
     Where-Object { (Get-AuthenticodeSignature $_.FullName).SignerCertificate.Thumbprint -ne $cert.Thumbprint }
 if ($unsigned) { throw "Unsigned or foreign-signed files in the payload: $($unsigned.Name -join ', ')" }
 
@@ -137,7 +139,7 @@ if (-not $ParallelLane) { Copy-Item (Join-Path $driver "zfswindows-test.cer") $r
 $components = foreach ($f in Get-ChildItem $payload -Recurse -File | Where-Object Extension -in ".exe", ".sys", ".cat", ".inf", ".psm1", ".psd1") {
     $license = if ($f.Name -in "zfswin.exe", "ZfsWinBroker.exe", "ZfsWinGui.exe" -or $f.Extension -in ".psm1", ".psd1") { "MIT" } else { "CDDL-1.0" }
     [ordered]@{
-        type = if ($f.Extension -in ".exe", ".sys") { "application" } else { "file" }
+        type = if ($f.Extension -in ".exe", ".dll", ".sys") { "application" } else { "file" }
         name = $f.Name; version = $version
         hashes = @([ordered]@{ alg = "SHA-256"; content = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant() })
         licenses = @(@{ license = @{ id = $license } })
@@ -145,7 +147,7 @@ $components = foreach ($f in Get-ChildItem $payload -Recurse -File | Where-Objec
 }
 $components += [ordered]@{ type = "library"; name = "OpenZFS on Windows"; version = "zfswin-2.4.4rc10+patches"; purl = "pkg:github/openzfsonwindows/openzfs@$openzfsCommit"; licenses = @(@{ license = @{ id = "CDDL-1.0" } }) }
 $components += [ordered]@{ type = "library"; name = "OpenSSL libcrypto (static, in zpool/zfs/zdb)"; licenses = @(@{ license = @{ id = "Apache-2.0" } }) }
-$components += [ordered]@{ type = "framework"; name = ".NET NativeAOT runtime (in zfswin/ZfsWinBroker)"; version = "10.0"; licenses = @(@{ license = @{ id = "MIT" } }) }
+$components += [ordered]@{ type = "framework"; name = ".NET NativeAOT runtime (in zfswin/ZfsWinBroker/ZfsWinSetupActions)"; version = "10.0"; licenses = @(@{ license = @{ id = "MIT" } }) }
 [ordered]@{
     bomFormat = "CycloneDX"; specVersion = "1.5"; version = 1
     metadata = [ordered]@{

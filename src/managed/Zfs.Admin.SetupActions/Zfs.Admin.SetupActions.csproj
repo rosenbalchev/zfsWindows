@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ZfsWinSetupActions.dll: the MSI's own custom-action DLL (Binary table,
+       never installed), NativeAOT-compiled so msiexec loads it with no .NET
+       runtime on the machine.  Exports PromptExportPools,
+       RecordPoolsToImport and ReportPoolsNotImported (issue #58). -->
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <TargetFramework>net10.0-windows10.0.17763.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.17763.0</SupportedOSPlatformVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>ZfsWinSetupActions</AssemblyName>
+    <RootNamespace>Zfs.Admin.SetupActions</RootNamespace>
+    <PublishAot>true</PublishAot>
+    <NativeLib>Shared</NativeLib>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Zfs.Admin.Tests" />
+  </ItemGroup>
+  <Import Project="..\..\..\build\ZfsWinVersion.props" />
+</Project>

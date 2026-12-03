@@ -12,6 +12,9 @@
   Public properties (all optional):
     INSTALLFOLDER                 default [ProgramFiles64Folder]OpenZFS for Windows
     ZFSWIN_EXPORT_POOLS=1         export imported pools instead of refusing
+                                  (an interactive upgrade asks; issue #58)
+    ZFSWIN_REIMPORT_POOLS=0       leave the exported pools exported after an
+                                  upgrade or repair (default: import again)
     ZFSWIN_ALLOW_PENDING_REBOOT=1 install although Windows has a reboot pending
     ADDTOPATH=0                   do not add the tools to the system PATH
     WIXFAILWHENDEFERRED=1         fail at the end, to test rollback
@@ -50,6 +53,10 @@
                  Before="SetZfsWinPreflight" Sequence="execute" Condition="NOT OLDINSTALLFOLDER" />
     <SetProperty Id="ZfsWinExportOption" Value="--export"
                  Before="SetZfsWinCheckPools" Sequence="execute" Condition="ZFSWIN_EXPORT_POOLS = 1" />
+    <!-- Secure: the UI sequence's pool prompt sets ZFSWIN_EXPORT_POOLS, and
+         only secure properties reach the elevated execute sequence. -->
+    <Property Id="ZFSWIN_EXPORT_POOLS" Secure="yes" />
+    <Property Id="ZFSWIN_REIMPORT_POOLS" Secure="yes" />
 
     <!-- Where an installed version (this or an older one) keeps its tools. -->
     <Property Id="OLDINSTALLFOLDER">
@@ -203,6 +210,24 @@
     <CustomAction Id="ZfsWinCheckPools" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
                   Execute="deferred" Impersonate="no" Return="check" />
 
+    <!-- Imported pools on an upgrade (issue #58).  ZfsWinSetupActions.dll
+         (NativeAOT, src/managed/Zfs.Admin.SetupActions) lists them through
+         the installed version's zfswin.exe.  Interactive: it asks to export
+         them (No cancels, nothing changed).  Whenever pools are exported, it
+         records them, and the new ZfsWinBroker.exe imports them again after
+         the old version is removed; the UI then names any that did not come
+         back, also when setup fails or is cancelled after exporting them. -->
+    <Binary Id="ZfsWinSetupActions" SourceFile="$(var.Payload)\setup\ZfsWinSetupActions.dll" />
+    <CustomAction Id="ZfsWinPromptExportPools" BinaryRef="ZfsWinSetupActions" DllEntry="PromptExportPools" Return="check" />
+    <CustomAction Id="ZfsWinRecordPoolsToImport" BinaryRef="ZfsWinSetupActions" DllEntry="RecordPoolsToImport" Return="ignore" />
+    <CustomAction Id="ZfsWinReportPools" BinaryRef="ZfsWinSetupActions" DllEntry="ReportPoolsAfterSetup" Return="ignore" />
+    <CustomAction Id="ZfsWinReportPoolsError" BinaryRef="ZfsWinSetupActions" DllEntry="ReportPoolsAfterFailure" Return="ignore" />
+    <CustomAction Id="ZfsWinReportPoolsCancel" BinaryRef="ZfsWinSetupActions" DllEntry="ReportPoolsAfterFailure" Return="ignore" />
+    <CustomAction Id="SetZfsWinImportPools" Property="ZfsWinImportPools"
+                  Value="&quot;[#ZfsWinBroker.exe]&quot; --setup import-pools [ZfsWinImportArgs]" />
+    <CustomAction Id="ZfsWinImportPools" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+
     <CustomAction Id="SetZfsWinDriverInstall" Property="ZfsWinDriverInstall"
                   Value="&quot;[#ZfsWinBroker.exe]&quot; --setup driver-install --driver-dir &quot;[DRIVERFOLDER].&quot;" />
     <CustomAction Id="ZfsWinDriverInstall" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
@@ -234,7 +259,12 @@
     <CustomAction Id="OpenReadMe" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixShellExec"
                   Impersonate="yes" Return="ignore" />
     <InstallUISequence>
+      <Custom Action="ZfsWinPromptExportPools" Before="ExecuteAction"
+              Condition="OLDINSTALLFOLDER AND NOT Installed AND NOT REMOVE AND NOT ZFSWIN_EXPORT_POOLS = 1" />
       <Custom Action="OpenReadMe" After="ExecuteAction" Condition="NOT Installed AND NOT REMOVE" />
+      <Custom Action="ZfsWinReportPools" OnExit="success" Condition="ZfsWinExportedPools" />
+      <Custom Action="ZfsWinReportPoolsError" OnExit="error" Condition="ZfsWinExportedPools" />
+      <Custom Action="ZfsWinReportPoolsCancel" OnExit="cancel" Condition="ZfsWinExportedPools" />
     </InstallUISequence>
 
     <InstallExecuteSequence>
@@ -244,6 +274,13 @@
            before InstallFiles on uninstall) or any file is replaced. -->
       <Custom Action="SetZfsWinCheckPools" Before="ZfsWinCheckPools" Condition="OLDINSTALLFOLDER" />
       <Custom Action="ZfsWinCheckPools" After="InstallInitialize" Condition="OLDINSTALLFOLDER" />
+      <!-- The pools about to be exported, to import again at the very end:
+           after RemoveExistingProducts, whose removal of the old version
+           checks the pools once more and would refuse an imported one. -->
+      <Custom Action="ZfsWinRecordPoolsToImport" Before="SetZfsWinCheckPools"
+              Condition="OLDINSTALLFOLDER AND ZFSWIN_EXPORT_POOLS = 1 AND NOT REMOVE~=&quot;ALL&quot; AND NOT ZFSWIN_REIMPORT_POOLS = &quot;0&quot;" />
+      <Custom Action="SetZfsWinImportPools" Before="ZfsWinImportPools" Condition="ZfsWinImportArgs AND NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="ZfsWinImportPools" After="RemoveExistingProducts" Condition="ZfsWinImportArgs AND NOT REMOVE~=&quot;ALL&quot;" />
 
       <!-- A major upgrade's removal of this (old) product keeps the driver:
            the new product's driver-install keeps an identical build or

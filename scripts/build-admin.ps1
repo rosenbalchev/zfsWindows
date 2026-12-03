@@ -2,7 +2,8 @@
 <#
 .SYNOPSIS
 Builds the administration suite (plan step 14): zfswin.exe and
-ZfsWinBroker.exe as NativeAOT executables, plus the ZfsWin PowerShell
+ZfsWinBroker.exe as NativeAOT executables, the installer's custom-action
+DLL ZfsWinSetupActions.dll (NativeAOT too), plus the ZfsWin PowerShell
 module, into out\admin-<arch>.
 
 .DESCRIPTION
@@ -40,7 +41,7 @@ if (-not $SkipTests) {
 foreach ($arch in $Architecture) {
     $out = Join-Path $root "out\admin-$arch"
     if (Test-Path $out) { Remove-Item -Recurse -Force $out }
-    foreach ($project in "Zfs.Admin.Cli", "Zfs.Admin.Broker") {
+    foreach ($project in "Zfs.Admin.Cli", "Zfs.Admin.Broker", "Zfs.Admin.SetupActions") {
         & dotnet publish (Join-Path $root "src\managed\$project\$project.csproj") -c Release -r "win-$arch" -o $out
         if ($LASTEXITCODE -ne 0) { throw "Publishing $project for $arch failed." }
     }
