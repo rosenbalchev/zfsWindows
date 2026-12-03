@@ -83,6 +83,11 @@ Copy-Item $winfspLicense (Join-Path $payload "licenses\WinFsp-License.txt")
     patches = @(Get-ChildItem (Join-Path $root "patches\openzfs-windows") -Filter *.patch | ForEach-Object Name)
 } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $payload "VERSION.json")
 
+# Every installed binary must carry this build's FileVersion, or an upgrade
+# keeps the old copy (issue #60); see build-installer.ps1.
+. (Join-Path $PSScriptRoot "file-versions.ps1")
+Assert-ZfsWinFileVersion (Join-Path $payload "bin") (Get-ZfsWinBuildVersion) "Rebuild them for this version: build-write-core.ps1 with ZFSWIN_VERSION set, build-driver.ps1 and build-admin.ps1 (build-release.ps1 -BuildDriver)."
+
 foreach ($exeFile in Get-ChildItem (Join-Path $payload "bin") -Filter *.exe) {
     if ((Get-AuthenticodeSignature $exeFile.FullName).SignerCertificate.Thumbprint -ne $cert.Thumbprint) {
         & $signtool sign /q /fd sha256 /sha1 $cert.Thumbprint $exeFile.FullName

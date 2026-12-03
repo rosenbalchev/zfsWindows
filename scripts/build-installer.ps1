@@ -102,6 +102,12 @@ $openzfsCommit = (& git -C (Join-Path $root "third_party\openzfs-windows") rev-p
     patches = @(Get-ChildItem (Join-Path $root "patches\openzfs-windows") -Filter *.patch | ForEach-Object Name)
 } | ConvertTo-Json | Set-Content -Encoding utf8 (Join-Path $payload "VERSION.json")
 
+# Every installed binary must carry this build's FileVersion, or an upgrade
+# keeps the old copy (issue #60).  -Version renames the package only: the
+# binaries keep the version they were built with.
+. (Join-Path $PSScriptRoot "file-versions.ps1")
+Assert-ZfsWinFileVersion (Join-Path $payload "bin"), (Join-Path $payload "driver") (Get-ZfsWinBuildVersion) "Rebuild them for this version: build-driver.ps1 and build-admin.ps1 (build-release.ps1 -BuildDriver)."
+
 # --- sign and verify ----------------------------------------------------------------
 foreach ($exe in @(Get-ChildItem (Join-Path $payload "bin") -Filter *.exe) + @(Get-ChildItem (Join-Path $payload "setup") -Filter *.dll)) {
     if ((Get-AuthenticodeSignature $exe.FullName).SignerCertificate.Thumbprint -ne $cert.Thumbprint) {
