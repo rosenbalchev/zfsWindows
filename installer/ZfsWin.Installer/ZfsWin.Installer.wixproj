@@ -13,16 +13,16 @@
     <Symbols Condition="'$(PackageConfiguration)' != 'Debug'">no</Symbols>
     <Compression Condition="'$(Compression)' == ''">mszip</Compression>
     <DefineConstants>Version=$(ZfsWinVersion);Payload=$(Payload);TestSigningThumbprint=$(TestSigningThumbprint);Symbols=$(Symbols);Compression=$(Compression)</DefineConstants>
-    <!-- ICE03: the upstream tools' version resources used LANGID 0x4009, which
-         ICE03 does not accept.  Patch 0048 makes it 0x0409 (issue #60); the
-         suppression stays until a validated build shows ICE03 passes.
+    <!-- ICE03 is no longer suppressed: the upstream tools' version resources
+         used LANGID 0x4009, which it rejects; patch 0048 makes it 0x0409
+         (issue #60).
          ICE38/ICE43/ICE57: they treat the Start-menu shortcuts of this
          per-machine package as per-user data and demand an HKCU key path;
          with ALLUSERS=1 the shortcuts go to the common Start menu.
          ICE69: the shortcuts' targets (ZfsWinGui.exe, README.html) are in
          other components; all of them are in the one feature, Main, so the
          shortcuts never point at a file that is not installed. -->
-    <SuppressIces>ICE03;ICE38;ICE43;ICE57;ICE69</SuppressIces>
+    <SuppressIces>ICE38;ICE43;ICE57;ICE69</SuppressIces>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="WixToolset.Util.wixext" Version="5.0.2" />
